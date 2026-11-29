@@ -1,0 +1,62 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "files": {
+      ".read": true,
+      ".indexOn": [
+        "createdAt"
+      ],
+      "$id": {
+        ".write": "auth != null && (!data.exists() || data.child('status').val() === 'uploading' || root.child('deletes').child($id).exists())",
+        ".validate": "newData.hasChildren(['name', 'size', 'type', 'chunks', 'chunkSize', 'status', 'createdAt'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 255"
+        },
+        "size": {
+          ".validate": "newData.isNumber() && newData.val() > 0"
+        },
+        "type": {
+          ".validate": "newData.isString() && newData.val().length <= 100"
+        },
+        "chunks": {
+          ".validate": "newData.isNumber() && newData.val() >= 1"
+        },
+        "chunkSize": {
+          ".validate": "newData.isNumber() && newData.val() >= 65536 && newData.val() <= 262144"
+        },
+        "status": {
+          ".validate": "newData.val() === 'uploading' || newData.val() === 'ready'"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber()"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
+    "chunks": {
+      "$id": {
+        ".read": true,
+        ".write": "auth != null && (root.child('deletes').child($id).exists())",
+        "$i": {
+          ".write": "auth != null && (root.child('files').child($id).child('status').val() === 'uploading')",
+          ".validate": "$i.matches(/^[0-9]{1,6}$/) && newData.isString() && newData.val().length <= 360000"
+        }
+      }
+    },
+    "keys": {
+      "$id": {
+        ".write": "auth != null && (!data.exists() || root.child('deletes').child($id).exists())",
+        ".validate": "newData.isString() && newData.val().length >= 16 && newData.val().length <= 64"
+      }
+    },
+    "deletes": {
+      "$id": {
+        ".write": "auth != null && ((!data.exists() && newData.val() === root.child('keys').child($id).val()) || (data.exists() && !newData.exists()))",
+        ".validate": "newData.isString()"
+      }
+    }
+  }
+}

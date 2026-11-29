@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mảnh – Tải file nhanh bằng cách chia nhỏ</title>
+  <meta name="description" content="Tải file lên và xuống nhanh: mỗi file được chia thành nhiều mảnh nhỏ và truyền song song, tự thử lại khi rớt mạng.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#2547D0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='12' height='12' rx='2.5' fill='%232547D0'/%3E%3Crect x='17' y='3' width='12' height='12' rx='2.5' fill='%23B9C7F7'/%3E%3Crect x='3' y='17' width='12' height='12' rx='2.5' fill='%23B9C7F7'/%3E%3Crect x='17' y='17' width='12' height='12' rx='2.5' fill='%232547D0'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#kho">Đến kho file</a>
+
+  <header class="top wrap">
+    <a class="brand" href="./" aria-label="Mảnh, về trang chủ">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="3" width="12" height="12" rx="2.5" fill="var(--cobalt)"/>
+        <rect x="17" y="3" width="12" height="12" rx="2.5" fill="var(--cobalt-soft)"/>
+        <rect x="3" y="17" width="12" height="12" rx="2.5" fill="var(--cobalt-soft)"/>
+        <rect x="17" y="17" width="12" height="12" rx="2.5" fill="var(--cobalt)"/>
+      </svg>
+      <span>Mảnh</span>
+    </a>
+    <p class="conn" id="conn" role="status" data-s="load"><i aria-hidden="true"></i><span>Đang kết nối…</span></p>
+  </header>
+
+  <main>
+    <div id="banner" class="banner wrap" hidden></div>
+
+    <section id="shared" class="shared wrap" aria-labelledby="shared-t" hidden></section>
+
+    <section class="stage wrap" aria-labelledby="h1">
+      <div class="stage-copy">
+        <h1 id="h1">Chia nhỏ file, tải lên cùng lúc.</h1>
+        <p class="lede">
+          Mỗi file được cắt thành các mảnh <span data-cfg="chunk">256 KB</span> rồi gửi song song qua
+          <span data-cfg="threads">8</span> luồng. Rớt mạng thì tự thử lại; tải lại trang vẫn upload tiếp được.
+        </p>
+        <div class="cta">
+          <label class="btn primary lg" for="pick">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+            Chọn file
+            <input id="pick" class="sr" type="file" multiple>
+          </label>
+          <p class="hint">hoặc thả file vào bất kỳ đâu trên trang. Không giới hạn dung lượng mỗi file.</p>
+        </div>
+      </div>
+
+      <div class="panel" aria-label="Tiến độ truyền file">
+        <div id="map" class="map" aria-hidden="true"></div>
+        <dl class="stats">
+          <div><dt>Tiến độ</dt><dd id="s-pct">0%</dd></div>
+          <div><dt>Tốc độ</dt><dd id="s-speed">—</dd></div>
+          <div><dt>Còn lại</dt><dd id="s-eta">—</dd></div>
+          <div><dt>Luồng đang chạy</dt><dd id="s-thr">0</dd></div>
+        </dl>
+        <ol id="queue" class="queue" aria-label="Hàng chờ tải lên"></ol>
+      </div>
+    </section>
+
+    <section class="lib wrap" id="kho" aria-labelledby="h2">
+      <div class="lib-head">
+        <div>
+          <h2 id="h2">Kho file</h2>
+          <p id="count" class="muted">Đang tải danh sách…</p>
+        </div>
+        <div class="tools">
+          <label class="search">
+            <span class="sr">Tìm file theo tên</span>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <input id="q" type="search" placeholder="Tìm theo tên" autocomplete="off">
+          </label>
+          <button id="refresh" class="btn ghost sm" type="button">Làm mới</button>
+        </div>
+      </div>
+      <ul id="list" class="files"></ul>
+      <p id="empty" class="empty" hidden></p>
+    </section>
+  </main>
+
+  <footer class="foot wrap">
+    <p>File lưu trên Firebase Realtime Database (Singapore). Ai có link đều tải được, đừng đưa file riêng tư lên đây. Nút Xóa chỉ hiện với file bạn đã tải lên từ trình duyệt này.</p>
+  </footer>
+
+  <dialog id="share" class="dlg" aria-labelledby="share-t2">
+    <form method="dialog">
+      <h2 id="share-t2">Chia sẻ file</h2>
+      <p id="share-name" class="muted"></p>
+      <label class="field">
+        <span class="sr">Link tải file</span>
+        <input id="share-link" readonly>
+      </label>
+      <div class="row">
+        <button id="share-copy" class="btn primary" type="button">Sao chép link</button>
+        <button id="share-native" class="btn ghost" type="button" hidden>Chia sẻ qua ứng dụng khác</button>
+      </div>
+      <ul class="targets" aria-label="Gửi qua">
+        <li><a id="sh-fb" class="btn ghost sm" target="_blank" rel="noopener">Facebook</a></li>
+        <li><a id="sh-tg" class="btn ghost sm" target="_blank" rel="noopener">Telegram</a></li>
+        <li><a id="sh-mail" class="btn ghost sm">Email</a></li>
+      </ul>
+      <button class="btn ghost sm close" value="close">Đóng</button>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+  <div id="live" class="sr" role="status" aria-live="polite"></div>
+  <noscript><p class="wrap">Trang này cần bật JavaScript để chia mảnh và tải file.</p></noscript>
+</body>
+</html>
