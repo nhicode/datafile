@@ -1,6 +1,6 @@
 import { Store, HttpError, fmtBytes, fmtSpeed, fmtDuration } from './core.js';
 import { CONFIG } from './config.js';
-import { h, icon, toast, explain, meter, ext, when, downloadControls } from './ui.js';
+import { h, icon, toast, explain, meter, ext, kind, when, exactBytes, mosaic, downloadControls, registerSW } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const store = new Store(CONFIG);
@@ -61,42 +61,7 @@ function fatal(e, where) {
 }
 
 /* ---------- bản đồ mảnh (hình ảnh đặc trưng của trang) ---------- */
-const mapEl = $('#map');
-let cells = [];  // ô đang hiển thị
-let st = [];     // trạng thái từng mảnh
-let tally = [];  // mỗi ô: số mảnh và số mảnh ok/act/err
-let group = 1;   // file rất lớn: nhiều mảnh gộp vào một ô (tối đa 512 ô)
-let active = 0;
-function drawMap(n) {
-  const real = n > 0;
-  group = Math.max(1, Math.ceil(n / 512));
-  const shown = real ? Math.ceil(n / group) : 0;
-  const cols = real ? Math.max(8, Math.ceil(Math.sqrt((shown * 16) / 9))) : 16;
-  const rows = real ? Math.max(Math.ceil(shown / cols), 5) : 9;
-  mapEl.style.setProperty('--cols', cols);
-  const all = Array.from({ length: cols * rows }, (_, i) => {
-    const c = document.createElement('i');
-    if (real && i >= shown) c.dataset.s = 'ghost';
-    return c;
-  });
-  mapEl.replaceChildren(...all);
-  cells = all.slice(0, shown);
-  tally = cells.map((_, k) => ({ n: Math.min(group, n - k * group), ok: 0, act: 0, err: 0 }));
-  st = new Array(n).fill('');
-  active = 0;
-}
-function setCell(i, s) {
-  const prev = st[i];
-  const k = Math.floor(i / group);
-  if (prev === s || !tally[k]) return;
-  st[i] = s;
-  if (prev === 'act') active--;
-  if (s === 'act') active++;
-  const t = tally[k];
-  if (prev) t[prev]--;
-  t[s]++;
-  cells[k].dataset.s = t.err ? 'err' : t.ok === t.n ? 'ok' : t.act ? 'act' : t.ok ? 'part' : '';
-}
+const mos = mosaic($('#map'));
 
 let frame = 0;
 let latest = null;
@@ -182,28 +147,29 @@ async function runUpload(it) {
     const pct = Math.floor((done / all) * 100);
     it.bar.style.transform = `scaleX(${done / all})`;
     it.status.textContent = `${pct}%${rate ? ` · ${fmtSpeed(rate)}` : ''}`;
-    paint({ pct: `${pct}%`, speed: rate ? fmtSpeed(rate) : '—', eta: rate ? fmtDuration((all - done) / rate) : '—', threads: active });
+    paint({ pct: `${pct}%`, speed: rate ? fmtSpeed(rate) : '—', eta: rate ? fmtDuration((all - done) / rate) : '—', threads: mos.active });
     const q = Math.floor(pct / 25);
     if (q > lastQuarter) { lastQuarter = q; announce(`${it.file.name}: ${pct}%`); }
   };
   try {
     const meta = await store.upload(it.file, {
       signal: it.ctl.signal,
-      onMeta: ({ total, have }) => { drawMap(total); have.forEach((i) => setCell(i, 'ok')); },
-      onChunk: setCell,
+      onMeta: ({ total, have }) => mos.draw(total, have),
+      onChunk: mos.set,
       onBytes: show,
     });
     it.bar.style.transform = 'scaleX(1)';
     it.meta = meta;
     setState(it, 'done', meta.deduped ? 'Đã có sẵn trong kho' : 'Đã tải lên');
     paint({ pct: '100%', speed: '—', eta: '—', threads: 0 });
+    mos.celebrate();
     toast(meta.deduped ? `“${meta.name}” đã có sẵn trong kho.` : `Đã tải lên “${meta.name}”.`);
     await loadLib(false, meta.id);
     setTimeout(() => queue.includes(it) && dropItem(it), 6000);
   } catch (e) {
     if (e.name === 'AbortError') {
       dropItem(it);
-      drawMap(0);
+      mos.draw(0);
       idle();
       return;
     }
@@ -236,7 +202,7 @@ function renderLib(first = false, highlightId = '') {
   const q = norm($('#q').value.trim());
   const shown = q ? files.filter((f) => norm(f.name).includes(q)) : files;
   const total = files.reduce((n, f) => n + f.size, 0);
-  $('#count').textContent = files.length ? `${files.length} file · ${fmtBytes(total)}` : 'Chưa có file nào.';
+  $('#count').textContent = files.length ? `${files.length} file, tổng ${fmtBytes(total)}` : 'Chưa có file nào.';
   const empty = $('#empty');
   empty.hidden = shown.length > 0;
   empty.textContent = files.length ? 'Không có file nào khớp với từ khóa.' : 'Kho đang trống. Chọn file ở phía trên để bắt đầu.';
@@ -258,10 +224,10 @@ function markRow(id) {
 function fileRow(m) {
   const { btn, box } = downloadControls(store, m);
   return h('li', { class: 'file', 'data-id': m.id },
-    h('div', { class: 'ext', 'aria-hidden': 'true' }, ext(m.name).slice(0, 4)),
+    h('div', { class: 'ext', 'data-k': kind(m.name), 'aria-hidden': 'true' }, ext(m.name).slice(0, 4)),
     h('div', { class: 'f-info' },
       h('p', { class: 'f-name', title: m.name }, m.name),
-      h('p', { class: 'f-meta' }, `${fmtBytes(m.size)} · ${when.format(m.createdAt)}`)),
+      h('p', { class: 'f-meta' }, h('span', { title: exactBytes(m.size) }, fmtBytes(m.size)), h('span', {}, when.format(m.createdAt)))),
     h('div', { class: 'f-act' },
       h('button', { class: 'btn ghost sm', type: 'button', onclick: () => openShare(m) }, icon('share'), 'Chia sẻ'),
       btn,
@@ -282,7 +248,7 @@ const dlg = $('#share');
 function openShare(m) {
   const url = deepLink(m.id);
   const e = encodeURIComponent;
-  $('#share-name').textContent = `${m.name} · ${fmtBytes(m.size)}`;
+  $('#share-name').textContent = `${m.name} (${fmtBytes(m.size)})`;
   $('#share-link').value = url;
   $('#share-copy').onclick = () => copyText(url, 'Đã sao chép link tải file.');
   $('#sh-fb').href = `https://www.facebook.com/sharer/sharer.php?u=${e(url)}`;
@@ -327,7 +293,7 @@ function intro() {
   if (!g) return;
   g.matchMedia().add('(prefers-reduced-motion: no-preference)', () => {
     g.timeline({ defaults: { ease: 'power3.out' } })
-      .from('.map i', { autoAlpha: 0, scale: 0.4, duration: 0.5, stagger: { amount: 0.9, from: 'random' } })
+      .from('#map i', { autoAlpha: 0, scale: 0.4, duration: 0.5, stagger: { amount: 0.9, from: 'random' } })
       .from('.stage-copy > *', { autoAlpha: 0, y: 14, duration: 0.5, stagger: 0.08 }, 0.1);
   });
 }
@@ -343,9 +309,10 @@ document.querySelectorAll('[data-cfg]').forEach((el) => {
   const v = { chunk: fmtBytes(CONFIG.chunkSize), threads: String(CONFIG.concurrency) }[el.dataset.cfg];
   if (v) el.textContent = v;
 });
-drawMap(0);
+mos.draw(0);
 idle();
 intro();
-// Link cũ dạng index.html#id: chuyển sang trang tải xuống.
+registerSW();
+// Link cũ dạng #id mở thẳng trang chính (363636.html): chuyển sang trang tải xuống.
 if (/^#[0-9a-f]{12,40}$/.test(location.hash)) location.replace(`d.html${location.hash}`);
 store.init().then(() => loadLib(true)).catch((e) => fatal(e, 'auth'));

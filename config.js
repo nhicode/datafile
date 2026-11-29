@@ -10,5 +10,5 @@ export const CONFIG = {
   apiKey: '',
 
   chunkSize: 256 * 1024,        // phải khớp với Rules (chunkSize <= 262144)
-  concurrency: 8,               // số mảnh gửi/tải cùng lúc
+  concurrency: 12,              // số mảnh gửi/tải cùng lúc
 };

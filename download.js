@@ -1,7 +1,7 @@
 // Trang tải xuống: chỉ tên file, dung lượng và nút Tải xuống.
 import { Store, fmtBytes } from './core.js';
 import { CONFIG } from './config.js';
-import { h, ext, explain, downloadControls } from './ui.js';
+import { h, ext, kind, exactBytes, explain, downloadControls, registerSW } from './ui.js';
 
 const store = new Store(CONFIG);
 const card = document.getElementById('card');
@@ -17,11 +17,11 @@ async function show() {
     document.title = `${m.name} – Tải về`;
     const { btn, box } = downloadControls(store, m, true);
     card.replaceChildren(
-      h('div', { class: 'ext', 'aria-hidden': 'true' }, ext(m.name).slice(0, 4)),
-      h('h1', { class: 'get-name' }, m.name),
-      h('p', { class: 'get-meta' }, fmtBytes(m.size)),
-      btn,
-      box);
+      h('div', { class: 'get-head' },
+        h('div', { class: 'ext', 'data-k': kind(m.name), 'aria-hidden': 'true' }, ext(m.name).slice(0, 4)),
+        h('h1', { class: 'get-name' }, m.name)),
+      h('p', { class: 'get-meta' }, h('span', {}, fmtBytes(m.size)), h('span', {}, exactBytes(m.size))),
+      h('div', { class: 'plate' }, box, btn));
   } catch (e) {
     console.error(e);
     say(explain(e));
@@ -29,3 +29,4 @@ async function show() {
 }
 addEventListener('hashchange', show);
 show();
+registerSW();

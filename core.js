@@ -12,7 +12,7 @@
 const KB = 1024;
 export const DEFAULTS = {
   chunkSize: 256 * KB,
-  concurrency: 8,
+  concurrency: 12,
   retries: 6,
   retryBase: 400,
 };
@@ -78,16 +78,34 @@ function link(signal) {
 }
 
 function toB64(u8) {
+  if (u8.toBase64) return u8.toBase64(); // trình duyệt mới có sẵn, nhanh hơn vòng lặp
   let s = '';
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
   return btoa(s);
 }
 function fromB64(b64) {
+  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(b64);
   const s = atob(b64);
   const u8 = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i);
   return u8;
 }
+
+// Mảnh nén gzip được đánh dấu bằng "~" ở đầu chuỗi ("~" không nằm trong bảng chữ cái base64,
+// nên file cũ chưa nén vẫn đọc đúng).
+const PACKED = '~';
+const canGzip = typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined';
+async function pipe(u8, stream) {
+  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer());
+}
+const gzip = (u8) => pipe(u8, new CompressionStream('gzip'));
+async function decode(str) {
+  if (str[0] !== PACKED) return fromB64(str);
+  if (!canGzip) throw new UserError('Trình duyệt này chưa giải nén được file. Hãy dùng Chrome, Edge, Safari hoặc Firefox bản mới.');
+  return pipe(fromB64(str.slice(1)), new DecompressionStream('gzip'));
+}
+// File đã nén sẵn (ảnh, video, zip...) nén lại không nhỏ đi nên khỏi thử.
+const SKIP_PACK = /\.(zip|rar|7z|gz|bz2|xz|zst|apk|aab|jar|docx|xlsx|pptx|jpe?g|png|gif|webp|avif|heic|mp3|aac|m4a|ogg|opus|flac|mp4|mkv|webm|mov|avi|wmv)$/i;
 
 async function fingerprint(file, chunkSize) {
   const edge = 256 * KB;
@@ -257,6 +275,17 @@ export class Store {
     const todo = range(total).filter((i) => !have.has(i));
     const ctl = link(signal);
     let cursor = 0;
+    // Chỉ giữ bản nén khi nhỏ đi rõ rệt; 3 mảnh liền không nhỏ đi thì ngừng thử cho cả file.
+    let pack = canGzip && !SKIP_PACK.test(file.name) && !/^(video|audio)\//.test(file.type);
+    let misses = 0;
+    const encode = async (bytes) => {
+      if (pack) {
+        const z = await gzip(bytes);
+        if (z.length < bytes.length * 0.92) { misses = 0; return PACKED + toB64(z); }
+        if (++misses >= 3) pack = false;
+      }
+      return toB64(bytes);
+    };
     const worker = async () => {
       for (;;) {
         if (ctl.signal.aborted) return;
@@ -266,7 +295,7 @@ export class Store {
         const start = i * cs;
         const bytes = new Uint8Array(await file.slice(start, start + chunkLen(i)).arrayBuffer());
         await this._req('PUT', `chunks/${id}/${i}`, {
-          body: toB64(bytes),
+          body: await encode(bytes),
           signal: ctl.signal,
           onRetry: () => o.onChunk?.(i, 'err'),
         });
@@ -289,32 +318,63 @@ export class Store {
     return { id, ...meta, createdAt: Date.now(), status: 'ready' };
   }
 
-  /* --- download: kéo song song, ghi theo đúng thứ tự qua sink --- */
-  async download(meta, { sink, onChunk, onBytes, signal } = {}) {
+  /* --- download: kéo song song, lưu tạm từng mảnh để tải tiếp được, ghi ra đúng thứ tự qua sink --- */
+  async download(meta, { sink, cache, onMeta, onChunk, onBytes, onNoCache, signal } = {}) {
     const total = meta.chunks;
+    const cs = meta.chunkSize;
+    const len = (i) => Math.min(cs, meta.size - i * cs);
+    const have = cache ? await cache.have(meta.id, total) : new Set(); // mảnh đã có từ lần tải trước
+    await cache?.touch(meta.id, meta.name);
+    onMeta?.({ total, have: new Set(have) });
+    let got = 0;
+    for (const i of have) got += len(i);
+    onBytes?.(got, meta.size);
+
     const windowSize = this.concurrency * 2; // giới hạn số mảnh nằm chờ trong RAM
     const ctl = link(signal);
-    const buf = new Map();
+    const ready = new Map();
     const waiters = [];
     const wake = () => waiters.splice(0).forEach((f) => f());
     ctl.signal.addEventListener('abort', wake);
-    let next = 0;
+    const todo = range(total).filter((i) => !have.has(i));
+    let cursor = 0;
     let flushed = 0;
-    let bytes = 0;
+    let written = 0;
     let draining = false;
+
+    const fetchChunk = async (i) => {
+      const str = await this._req('GET', `chunks/${meta.id}/${i}`, {
+        signal: ctl.signal,
+        onRetry: () => onChunk?.(i, 'err'),
+      });
+      if (typeof str !== 'string') throw new UserError(`Thiếu mảnh ${i + 1}/${total}. File có thể chưa tải lên xong.`);
+      const u8 = await decode(str);
+      if (u8.length !== len(i)) throw new UserError(`Mảnh ${i + 1}/${total} bị hỏng. Hãy thử tải lại.`);
+      return u8;
+    };
+    let canSave = !!cache;
+    const keep = async (i, u8) => {
+      if (!canSave) return false;
+      try { await cache.put(meta.id, i, u8); return true; } catch { canSave = false; onNoCache?.(); return false; } // hết chỗ lưu tạm: vẫn tải được, chỉ không tiếp tục được
+    };
 
     const drain = async () => {
       if (draining) return;
       draining = true;
       try {
-        while (buf.has(flushed)) {
-          const u8 = buf.get(flushed);
-          buf.delete(flushed);
+        while (flushed < total) {
+          let u8 = ready.get(flushed);
+          if (u8) ready.delete(flushed);
+          else if (have.has(flushed)) {
+            u8 = await cache.get(meta.id, flushed);
+            if (u8?.length !== len(flushed)) { // bản lưu tạm hỏng: kéo lại mảnh này
+              u8 = await fetchChunk(flushed);
+              await keep(flushed, u8);
+            }
+          } else break;
           await sink(u8, flushed);
-          bytes += u8.length;
-          onChunk?.(flushed, 'ok');
+          written += u8.length;
           flushed++;
-          onBytes?.(bytes, meta.size);
           wake();
         }
       } finally {
@@ -324,30 +384,35 @@ export class Store {
 
     const worker = async () => {
       for (;;) {
-        while (next < total && next - flushed >= windowSize && !ctl.signal.aborted) {
+        while (todo[cursor] !== undefined && todo[cursor] - flushed >= windowSize && !ctl.signal.aborted) {
           await new Promise((r) => waiters.push(r));
         }
-        if (next >= total || ctl.signal.aborted) return;
-        const i = next++;
+        const i = todo[cursor++];
+        if (i === undefined || ctl.signal.aborted) return;
         onChunk?.(i, 'act');
-        const b64 = await this._req('GET', `chunks/${meta.id}/${i}`, {
-          signal: ctl.signal,
-          onRetry: () => onChunk?.(i, 'err'),
-        });
-        if (typeof b64 !== 'string') throw new UserError(`Thiếu mảnh ${i + 1}/${total}. File có thể chưa tải lên xong.`);
-        buf.set(i, fromB64(b64));
+        const u8 = await fetchChunk(i);
+        if (await keep(i, u8)) {
+          have.add(i);
+          if (i === flushed) ready.set(i, u8); // mảnh đang chờ ghi: khỏi đọc lại từ cache
+        } else {
+          ready.set(i, u8); // không lưu tạm được thì giữ trong RAM
+        }
+        onChunk?.(i, 'ok');
+        got += u8.length;
+        onBytes?.(got, meta.size);
         await drain();
       }
     };
 
     try {
-      await Promise.all(Array.from({ length: Math.min(this.concurrency, total) }, worker));
+      await drain(); // ghi trước các mảnh đã có từ lần tải trước, để cửa sổ chờ không bị kẹt
+      await Promise.all(Array.from({ length: Math.min(this.concurrency, todo.length) }, worker));
       await drain();
     } catch (e) {
       ctl.abort();
       throw e;
     }
-    if (bytes !== meta.size) throw new UserError('File tải về bị thiếu dữ liệu.');
+    if (written !== meta.size) throw new UserError('File tải về bị thiếu dữ liệu.');
   }
 
   /* --- xóa: xuất trình mã xóa, rồi dọn mảnh, thông tin file và mã --- */
