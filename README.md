@@ -13,7 +13,20 @@ Vào Firebase Console → Realtime Database → tab **Rules** → xóa nội dun
 **3. Bật Pages.** Repo → Settings → Pages → Source: *Deploy from a branch* → `main` / `(root)` → Save.
 Vài phút sau web chạy tại `https://<tên-bạn>.github.io/<tên-repo>/`.
 
-Thử ngay: chọn một file, đợi xong, bấm **Tải xuống**, hoặc **Sao chép link** gửi cho người khác.
+Thử ngay: chọn một file, đợi xong, bấm **Chia sẻ** → **Sao chép link**, rồi mở link đó trong tab mới để xem trang tải xuống.
+
+## Các file
+
+| File | Việc của nó |
+|---|---|
+| `index.html`, `app.js`, `style.css` | Trang chính: upload, kho file, chia sẻ, xóa |
+| `d.html`, `download.js` | Trang tải xuống mà người nhận link mở (chỉ có nút Tải xuống) |
+| `core.js` | Engine chia mảnh, upload/download song song, thử lại, xóa |
+| `ui.js` | Phần giao diện dùng chung (nút tải, thông báo, ghi file) |
+| `config.js` | Địa chỉ Firebase, kích thước mảnh, số luồng |
+| `firebase-rules.json`, `firebase-rules.auth.json` | Rules dán vào Firebase |
+
+Link cũ dạng `index.html#<id>` vẫn dùng được: trang chính tự chuyển sang `d.html`.
 
 ## Kiến trúc
 
@@ -27,7 +40,7 @@ Thử ngay: chọn một file, đợi xong, bấm **Tải xuống**, hoặc **Sa
 | Chống trùng | Cùng file đã có trong kho thì xong ngay, không gửi lại |
 | Download nhiều luồng | 8 mảnh kéo song song, ghép đúng thứ tự; Chrome/Edge ghi thẳng ra đĩa (không giữ cả file trong RAM) |
 | Hủy / thử lại | Mỗi file upload/download có nút Hủy; lỗi có nút Thử lại |
-| Chia sẻ | Nút **Chia sẻ** mở hộp thoại: sao chép link, chia sẻ qua ứng dụng (điện thoại, gồm Zalo), Facebook, Telegram, Email. Người nhận mở link thấy ngay thẻ **Tải xuống** |
+| Chia sẻ | Nút **Chia sẻ** mở hộp thoại: sao chép link, chia sẻ qua ứng dụng (điện thoại, gồm Zalo), Facebook, Telegram, Email. Link trỏ tới trang riêng `d.html`, người nhận chỉ thấy tên file, dung lượng và một nút **Tải xuống** |
 | Xóa file | Nút **Xóa** (biểu tượng thùng rác) hiện với file bạn đã tải lên từ trình duyệt này. Xóa sạch mảnh, thông tin và mã xóa trên Firebase |
 | Dung lượng file | Không giới hạn trong code. File rất lớn: bản đồ mảnh tự gom nhiều mảnh vào một ô |
 
@@ -41,7 +54,7 @@ Khi bấm Xóa, trình duyệt gửi mã đó vào `deletes/{id}`; chỉ khi mã
 
 - Chỉ **đúng trình duyệt đã upload** mới thấy nút Xóa. Xóa dữ liệu duyệt web, dùng máy khác hoặc cửa sổ ẩn danh thì mất quyền xóa file cũ.
 - Khi đó bạn vẫn xóa được trong Firebase Console (Realtime Database → Data → xóa `files/{id}`, `chunks/{id}`, `keys/{id}`).
-- Khi xóa, link đã chia sẻ cho người khác cũng hết dùng được.
+- Khi xóa, link đã chia sẻ cho người khác cũng hết dùng được (trang tải xuống báo "Không tìm thấy file").
 
 ## Giới hạn thật (đọc kỹ)
 
