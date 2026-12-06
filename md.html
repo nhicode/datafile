@@ -195,7 +195,7 @@ button.pri:hover{background:linear-gradient(135deg,#ffdc99,#f09a45);box-shadow:0
   <h3>Báo cáo &amp; xuất file</h3>
   <div id="rep"></div>
   <div class="row"><button id="bTxt">Tải .txt (UTF-16)</button><button class="pri" id="bJson">Tải .json Sky Studio</button><button id="bCopy">Sao chép JSON</button></div>
-  <div class="row"><button id="bNight">Tải .json Nightly / Specy</button><button id="bSheet">Sao chép Sheet chữ</button><button class="pri" id="bZip">Tải .zip (thư mục + tên bài.txt)</button><button id="bDir" hidden>Ghi thẳng vào thư mục</button></div>
+  <div class="row"><button id="bNight">Tải .json Nightly / Specy</button><button id="bSheet">Sao chép Sheet chữ</button><button class="pri" id="bSheetTxt">Tải sheet chữ → tên bài.txt</button></div>
   <details><summary>Xem JSON &amp; Sheet chữ (A1–C5)</summary>
   <textarea id="json" readonly aria-label="JSON Sky Studio"></textarea>
   <textarea id="sheet" readonly aria-label="Sheet chữ"></textarea></details>
@@ -536,26 +536,7 @@ $('#bJson').onclick=()=>ok()&&download(safe()+'.json',new Blob([toJSON()],{type:
 $('#bNight').onclick=()=>ok()&&download(safe()+'.nightly.json',new Blob([toNightly()],{type:'application/json'}));
 $('#bCopy').onclick=()=>ok()&&copy($('#bCopy'),toJSON(),$('#json'));
 $('#bSheet').onclick=()=>ok()&&copy($('#bSheet'),sheet(),$('#sheet'));
-/* ---------- Gói sẵn: thư mục "tên bài" chứa "tên bài.txt" (UTF-16), nén .zip; hoặc ghi thẳng vào thư mục đã chọn ---------- */
-const CT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
-const crc=u=>{let c=-1;for(let i=0;i<u.length;i++)c=CT[(c^u[i])&255]^(c>>>8);return(c^-1)>>>0};
-const pk=a=>{const b=new Uint8Array(a.reduce((s,[n])=>s+n,0)),v=new DataView(b.buffer);let o=0;for(const[n,x]of a){n===4?v.setUint32(o,x,true):v.setUint16(o,x,true);o+=n}return b};
-async function zip(fs){
-  const E=new TextEncoder(),d=new Date(),tm=d.getHours()<<11|d.getMinutes()<<5|d.getSeconds()>>1,dd=(d.getFullYear()-1980)<<9|(d.getMonth()+1)<<5|d.getDate(),P=[],C=[];let off=0;
-  for(const f of fs){
-    const nm=E.encode(f.n),c=crc(f.d);let z=f.d,m=0;
-    if(window.CompressionStream)try{const q=new Uint8Array(await new Response(new Blob([f.d]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());if(q.length<z.length){z=q;m=8}}catch(e){}
-    const lh=pk([[4,0x04034b50],[2,20],[2,0x800],[2,m],[2,tm],[2,dd],[4,c],[4,z.length],[4,f.d.length],[2,nm.length],[2,0]]);
-    C.push(pk([[4,0x02014b50],[2,20],[2,20],[2,0x800],[2,m],[2,tm],[2,dd],[4,c],[4,z.length],[4,f.d.length],[2,nm.length],[2,0],[2,0],[2,0],[2,0],[4,0],[4,off]]),nm);
-    P.push(lh,nm,z);off+=lh.length+nm.length+z.length;
-  }
-  const cs=C.reduce((s,x)=>s+x.length,0);
-  return new Blob([...P,...C,pk([[4,0x06054b50],[2,0],[2,0],[2,fs.length],[2,fs.length],[4,cs],[4,off],[2,0]])],{type:'application/zip'});
-}
-const fn=()=>safe().trim().replace(/[. ]+$/,'')||'bai-nhac';
-$('#bZip').onclick=async()=>{if(!ok())return;const n=fn();download(n+'.zip',await zip([{n:n+'/'+n+'.txt',d:u16(toJSON())}]));log('Đã nén thư mục "'+n+'" chứa sẵn '+n+'.txt','ok')};
-if(window.showDirectoryPicker)$('#bDir').hidden=false;
-$('#bDir').onclick=async()=>{if(!ok())return;try{const d=await showDirectoryPicker({mode:'readwrite'}),n=fn(),f=await d.getFileHandle(n+'.txt',{create:true}),w=await f.createWritable();await w.write(u16(toJSON()));await w.close();log('Đã ghi thẳng '+n+'.txt vào thư mục "'+d.name+'"','ok')}catch(e){if(e.name!=='AbortError')log('Không ghi được: '+(e.message||e),'err')}};
+$('#bSheetTxt').onclick=()=>{if(!ok())return;const n=safe().trim().replace(/[. ]+$/,'')||'bai-nhac';download(n+'.txt',new Blob([sheet()],{type:'text/plain;charset=utf-8'}));log('Đã tạo '+n+'.txt (sheet chữ)','ok')};
 
 /* ---------- Bảng nhạc cụ Sky (tông C trưởng, pitchLevel 0) ----------
    oc: lệch quãng tám so với Piano (C4–C6) · m: mô hình tổng hợp · T: thời gian tắt (s)
