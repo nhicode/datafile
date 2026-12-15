@@ -289,3 +289,7 @@ h2 { font: 650 1.9rem/1.15 var(--display); letter-spacing: -0.025em; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* nút Xóa cạnh Chia sẻ/Tải xuống */
+.btn.danger-o { border-color: var(--err); color: var(--err); }
+.btn.danger-o:hover { background: var(--err-soft); }

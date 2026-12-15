@@ -54,7 +54,7 @@
     },
     "deletes": {
       "$id": {
-        ".write": "(!data.exists() && newData.val() === root.child('keys').child($id).val()) || (data.exists() && !newData.exists())",
+        ".write": "(!data.exists() && (newData.val() === root.child('keys').child($id).val() || newData.val() === root.child('admin').val())) || (data.exists() && !newData.exists())",
         ".validate": "newData.isString()"
       }
     }

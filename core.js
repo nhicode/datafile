@@ -140,6 +140,12 @@ export class Store {
     this.uid = '';
     this.expiresAt = 0;
     try { this.keys = JSON.parse(this.storage?.getItem('manh.keys') || '{}'); } catch { this.keys = {}; }
+    try { this.admin = this.storage?.getItem('manh.admin') || ''; } catch { this.admin = ''; }
+  }
+  /** Mã quản trị (nút `admin` trong Firebase): xóa được cả file tải lên từ trình duyệt khác. Rỗng = bỏ mã. */
+  setAdmin(code) {
+    this.admin = code || '';
+    try { this.storage?.[code ? 'setItem' : 'removeItem']('manh.admin', code); } catch { /* bỏ qua */ }
   }
   _saveKeys() {
     try { this.storage?.setItem('manh.keys', JSON.stringify(this.keys)); } catch { /* chế độ riêng tư: chỉ giữ trong phiên */ }
@@ -417,8 +423,8 @@ export class Store {
 
   /* --- xóa: xuất trình mã xóa, rồi dọn mảnh, thông tin file và mã --- */
   async remove(id) {
-    const key = this.keys[id];
-    if (!key) throw new UserError('Chỉ trình duyệt đã tải file này lên mới xóa được.');
+    const key = this.keys[id] || this.admin;
+    if (!key) throw new UserError('Chỉ trình duyệt đã tải file này lên (hoặc có mã quản trị) mới xóa được.');
     await this._req('PUT', `deletes/${id}`, { body: key });
     await this._req('DELETE', `chunks/${id}`);
     await this._req('DELETE', `files/${id}`);

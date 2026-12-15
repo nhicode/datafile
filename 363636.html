@@ -18,7 +18,6 @@
   <link rel="modulepreload" href="ui.js">
   <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script type="module" src="app.js"></script>
-  <script type="module" src="mine.js"></script>
 </head>
 <body>
   <a class="skip" href="#kho">Đến kho file</a>
@@ -87,20 +86,10 @@
       <ul id="list" class="files"></ul>
       <p id="empty" class="empty" hidden></p>
     </section>
-
-    <section class="lib wrap" id="mine" aria-labelledby="h-mine" hidden>
-      <div class="lib-head">
-        <div>
-          <h2 id="h-mine">File của bạn</h2>
-          <p id="mine-count" class="muted"></p>
-        </div>
-      </div>
-      <ul id="mine-list" class="files"></ul>
-    </section>
   </main>
 
   <footer class="foot wrap">
-    <p>File lưu trên Firebase Realtime Database (Singapore). Ai có link đều tải được, đừng đưa file riêng tư lên đây. Nút Xóa chỉ hiện với file bạn đã tải lên từ trình duyệt này.</p>
+    <p>File lưu trên Firebase Realtime Database (Singapore). Ai có link đều tải được, đừng đưa file riêng tư lên đây. Nút Xóa dùng mã xóa của trình duyệt đã tải file lên, hoặc mã quản trị của chủ kho.</p>
   </footer>
 
   <dialog id="share" class="dlg" aria-labelledby="share-t2">
@@ -122,19 +111,6 @@
         <li><a id="sh-mail" class="btn ghost sm">Email</a></li>
       </ul>
       <button class="btn ghost sm close" value="close">Đóng</button>
-    </form>
-  </dialog>
-
-  <dialog id="del" class="dlg" aria-labelledby="del-t">
-    <form method="dialog">
-      <h2 id="del-t">Xóa file này?</h2>
-      <p id="del-name" class="f-name"></p>
-      <p class="muted">Xóa vĩnh viễn trên Firebase. Link đã chia sẻ cũng hết dùng được và không khôi phục được.</p>
-      <p id="del-msg" class="msg" role="alert"></p>
-      <div class="row">
-        <button id="del-ok" class="btn danger" type="button">Xóa vĩnh viễn</button>
-        <button class="btn ghost" value="cancel">Hủy</button>
-      </div>
     </form>
   </dialog>
 
