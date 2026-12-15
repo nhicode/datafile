@@ -263,21 +263,12 @@ function openShare(m) {
 dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
 
 async function removeFile(m) {
-  if (!store.canDelete(m) && !store.admin) {
-    const code = prompt('Trình duyệt này không giữ mã xóa của file. Nhập mã quản trị (giá trị nút "admin" trong Firebase, xem README) để xóa:');
-    if (!code?.trim()) return;
-    store.setAdmin(code.trim());
-  }
   if (!confirm(`Xóa “${m.name}” khỏi kho? Link đã chia sẻ sẽ không dùng được nữa và không thể hoàn tác.`)) return;
   try {
     await store.remove(m.id);
     toast(`Đã xóa “${m.name}”.`);
     await loadLib();
   } catch (e) {
-    if (!store.canDelete(m) && (e.status === 401 || e.status === 403)) {
-      store.setAdmin('');
-      return toast('Mã quản trị sai, hoặc Rules chưa cập nhật theo README.', 'err');
-    }
     toast(`Không xóa được. ${explain(e)}`, 'err');
   }
 }

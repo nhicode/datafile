@@ -8,7 +8,7 @@
         "createdAt"
       ],
       "$id": {
-        ".write": "auth != null && (!data.exists() || data.child('status').val() === 'uploading' || root.child('deletes').child($id).exists())",
+        ".write": "auth != null && (!data.exists() || data.child('status').val() === 'uploading' || !newData.exists())",
         ".validate": "newData.hasChildren(['name', 'size', 'type', 'chunks', 'chunkSize', 'status', 'createdAt'])",
         "name": {
           ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 255"
@@ -39,7 +39,7 @@
     "chunks": {
       "$id": {
         ".read": true,
-        ".write": "auth != null && (root.child('deletes').child($id).exists())",
+        ".write": "auth != null && !newData.exists()",
         "$i": {
           ".write": "auth != null && (root.child('files').child($id).child('status').val() === 'uploading')",
           ".validate": "$i.matches(/^[0-9]{1,6}$/) && newData.isString() && newData.val().length <= 360000"
@@ -48,14 +48,8 @@
     },
     "keys": {
       "$id": {
-        ".write": "auth != null && (!data.exists() || root.child('deletes').child($id).exists())",
+        ".write": "auth != null && (!data.exists() || !newData.exists())",
         ".validate": "newData.isString() && newData.val().length >= 16 && newData.val().length <= 64"
-      }
-    },
-    "deletes": {
-      "$id": {
-        ".write": "auth != null && ((!data.exists() && (newData.val() === root.child('keys').child($id).val() || newData.val() === root.child('admin').val())) || (data.exists() && !newData.exists()))",
-        ".validate": "newData.isString()"
       }
     }
   }

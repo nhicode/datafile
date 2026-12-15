@@ -4,8 +4,6 @@
 // Dữ liệu trong RTDB:
 //   files/{id}        = { name, size, type, chunks, chunkSize, status, createdAt }
 //   chunks/{id}/{i}   = chuỗi base64 của mảnh thứ i
-//   keys/{id}         = mã xóa bí mật (Rules không cho ai đọc; trình duyệt đã upload giữ bản sao)
-//   deletes/{id}      = lệnh xóa: chỉ ghi được khi trùng keys/{id}, rồi mới xóa được files/chunks/keys
 // shortcut: id = SHA-256(tên + dung lượng + chunkSize + 256 KB đầu + 256 KB cuối); đủ cho
 // việc tiếp tục upload và chống trùng, nhưng hai file khác nhau chỉ ở phần giữa sẽ bị coi là một.
 
@@ -140,12 +138,6 @@ export class Store {
     this.uid = '';
     this.expiresAt = 0;
     try { this.keys = JSON.parse(this.storage?.getItem('manh.keys') || '{}'); } catch { this.keys = {}; }
-    try { this.admin = this.storage?.getItem('manh.admin') || ''; } catch { this.admin = ''; }
-  }
-  /** Mã quản trị (nút `admin` trong Firebase): xóa được cả file tải lên từ trình duyệt khác. Rỗng = bỏ mã. */
-  setAdmin(code) {
-    this.admin = code || '';
-    try { this.storage?.[code ? 'setItem' : 'removeItem']('manh.admin', code); } catch { /* bỏ qua */ }
   }
   _saveKeys() {
     try { this.storage?.setItem('manh.keys', JSON.stringify(this.keys)); } catch { /* chế độ riêng tư: chỉ giữ trong phiên */ }
@@ -228,11 +220,6 @@ export class Store {
     const m = await this._req('GET', `files/${encodeURIComponent(id)}`, { signal });
     return m && m.status === 'ready' ? { id, ...m } : null;
   }
-  /** Chỉ trình duyệt đã upload file (giữ mã xóa) mới xóa được. */
-  canDelete(meta) {
-    return !!this.keys[meta.id];
-  }
-
   /* --- upload: chia mảnh, đẩy song song, tiếp tục được --- */
   async upload(file, o = {}) {
     const { signal } = o;
@@ -421,15 +408,11 @@ export class Store {
     if (written !== meta.size) throw new UserError('File tải về bị thiếu dữ liệu.');
   }
 
-  /* --- xóa: xuất trình mã xóa, rồi dọn mảnh, thông tin file và mã --- */
+  /* --- xóa: dọn mảnh, thông tin file và mã (ai cũng xóa được; thử lại an toàn nếu đứt giữa chừng) --- */
   async remove(id) {
-    const key = this.keys[id] || this.admin;
-    if (!key) throw new UserError('Chỉ trình duyệt đã tải file này lên (hoặc có mã quản trị) mới xóa được.');
-    await this._req('PUT', `deletes/${id}`, { body: key });
+    await this._req('DELETE', `files/${id}`); // xóa thông tin trước để link hết dùng ngay
     await this._req('DELETE', `chunks/${id}`);
-    await this._req('DELETE', `files/${id}`);
     await this._req('DELETE', `keys/${id}`);
-    await this._req('DELETE', `deletes/${id}`);
     delete this.keys[id];
     this._saveKeys();
   }
