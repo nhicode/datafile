@@ -31,12 +31,12 @@ async function copyRules(file) {
     toast(`Không sao chép được. Hãy mở file ${file} và sao chép tay.`, 'err');
   }
 }
-function showBanner(kind) {
+function showBanner(kind, title) {
   const b = $('#banner');
   const auth = !!CONFIG.apiKey;
   const file = auth ? 'firebase-rules.auth.json' : 'firebase-rules.json';
   b.replaceChildren(
-    h('strong', {}, kind === 'auth' ? 'Chưa đăng nhập ẩn danh được với Firebase.' : 'Firebase đang chặn đọc/ghi, cần mở Rules một lần.'),
+    h('strong', {}, kind === 'auth' ? 'Chưa đăng nhập ẩn danh được với Firebase.' : title || 'Firebase đang chặn đọc/ghi, cần mở Rules một lần.'),
     kind === 'auth'
       ? h('ol', {},
         h('li', {}, 'Vào Authentication → Sign-in method → bật Anonymous.'),
@@ -269,6 +269,10 @@ async function removeFile(m) {
     toast(`Đã xóa “${m.name}”.`);
     await loadLib();
   } catch (e) {
+    if (e instanceof HttpError && (e.status === 401 || e.status === 403)) {
+      showBanner('rules', 'Rules trên Firebase chưa cho xóa file, cần dán Rules mới một lần.');
+      scrollTo({ top: 0, behavior: 'smooth' });
+    }
     toast(`Không xóa được. ${explain(e)}`, 'err');
   }
 }
